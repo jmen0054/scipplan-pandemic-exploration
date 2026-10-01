@@ -149,6 +149,67 @@ print(
 )
 
 assert lockdown_population_error < 1e-6
+# Two-period schedule: open, then lockdown
+state_after_open = open_solution.y[:, -1]
+
+second_period_time_points = np.linspace(
+    step_days,
+    2 * step_days,
+    200,
+)
+
+lockdown_after_open_solution = solve_ivp(
+    fun=sir_derivatives,
+    t_span=(step_days, 2 * step_days),
+    y0=state_after_open,
+    args=(beta_lockdown, gamma),
+    t_eval=second_period_time_points,
+    rtol=1e-9,
+    atol=1e-11,
+)
+
+(
+    schedule_final_susceptible,
+    schedule_final_infected,
+    schedule_final_removed,
+) = lockdown_after_open_solution.y[:, -1]
+
+print("\nSchedule [0, 1]: open, then lockdown")
+print("State at day 21:", state_after_open)
+print("State at day 42:")
+print("Susceptible:", schedule_final_susceptible)
+print("Infected:", schedule_final_infected)
+print("Removed:", schedule_final_removed)
+print(
+    "Solver succeeded:",
+    lockdown_after_open_solution.success,
+)
+
+schedule_final_total = (
+    schedule_final_susceptible
+    + schedule_final_infected
+    + schedule_final_removed
+)
+
+schedule_population_error = abs(
+    schedule_final_total - population
+)
+
+print(
+    "Population error:",
+    schedule_population_error,
+)
+
+assert schedule_population_error < 1e-6
+schedule_times = np.concatenate([
+    open_solution.t,
+    lockdown_after_open_solution.t[1:],
+])
+
+schedule_infected = np.concatenate([
+    open_solution.y[1],
+    lockdown_after_open_solution.y[1, 1:],
+])
 plt.figure(figsize=(9, 5))
 
 plt.plot(
@@ -184,6 +245,51 @@ plt.tight_layout()
 
 plt.savefig(
     "open_vs_lockdown.png",
+    dpi=200,
+)
+
+plt.show()
+plt.figure(figsize=(9, 5))
+
+plt.plot(
+    schedule_times,
+    schedule_infected,
+    color="purple",
+    linewidth=2,
+    label="Schedule [0, 1]",
+)
+
+plt.axvline(
+    x=step_days,
+    color="blue",
+    linestyle=":",
+    label="Lockdown begins",
+)
+
+plt.axhline(
+    y=infection_cap,
+    color="black",
+    linestyle="--",
+    label="Infection cap",
+)
+
+plt.axvspan(
+    step_days,
+    2 * step_days,
+    color="blue",
+    alpha=0.1,
+)
+
+plt.xlabel("Time in days")
+plt.ylabel("Number of infected people")
+plt.title("Schedule [0, 1]: open, then lockdown")
+
+plt.grid(alpha=0.3)
+plt.legend()
+plt.tight_layout()
+
+plt.savefig(
+    "open_then_lockdown.png",
     dpi=200,
 )
 
