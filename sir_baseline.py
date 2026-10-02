@@ -1099,6 +1099,122 @@ plt.savefig(
     dpi=200,
 )
 
+# --------------------------------------------------
+# Plot 4: selected feasible baseline schedule
+# --------------------------------------------------
 
+if len(feasible_results) > 0:
+    best_schedule = (
+        best_result["schedule"]
+    )
+
+    best_times, best_states = simulate_schedule(
+        schedule=best_schedule,
+        initial_state=initial_state,
+        step_days=step_days,
+        beta_open=beta_open,
+        beta_lockdown=beta_lockdown,
+        gamma=gamma,
+    )
+
+    plt.figure(
+        figsize=(11, 5)
+    )
+
+    plt.plot(
+        best_times,
+        best_states[1],
+        color="green",
+        linewidth=2,
+        label="Infected",
+    )
+
+    plt.axhline(
+        y=infection_cap,
+        color="black",
+        linestyle="--",
+        label="Infection cap",
+    )
+
+    plt.scatter(
+        best_result["peak_day"],
+        best_result["peak_infected"],
+        clip_on=False,
+        color="red",
+        s=60,
+        zorder=3,
+        label="Continuous-time peak",
+    )
+
+    lockdown_label_added = False
+
+    for period_index, action in enumerate(
+        best_schedule
+    ):
+        period_start = (
+            period_index
+            * step_days
+        )
+
+        period_end = (
+            period_index + 1
+        ) * step_days
+
+        if period_index > 0:
+            plt.axvline(
+                x=period_start,
+                color="grey",
+                linestyle=":",
+                alpha=0.4,
+            )
+
+        if action == 1:
+            if not lockdown_label_added:
+                lockdown_label = (
+                    "Lockdown period"
+                )
+
+                lockdown_label_added = True
+
+            else:
+                lockdown_label = None
+
+            plt.axvspan(
+                period_start,
+                period_end,
+                color="blue",
+                alpha=0.1,
+                label=lockdown_label,
+            )
+
+    plt.xlabel(
+        "Time in days"
+    )
+
+    plt.ylabel(
+        "Number of infected people"
+    )
+
+    plt.title(
+        "Selected feasible baseline schedule"
+    )
+
+    plt.xlim(
+        0,
+        total_days,
+    )
+
+    plt.grid(
+        alpha=0.3
+    )
+
+    plt.legend()
+
+    plt.tight_layout()
+
+    plt.savefig(
+        "best_baseline_schedule.png",
+        dpi=200,
+    )
 # Display both figures
 plt.show()
