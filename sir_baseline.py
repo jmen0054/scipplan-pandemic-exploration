@@ -17,6 +17,12 @@ initial_susceptible = (
     - initial_removed
 )
 
+initial_state = [
+    initial_susceptible,
+    initial_infected,
+    initial_removed,
+]
+
 
 # --------------------------------------------------
 # Disease parameters
@@ -35,7 +41,8 @@ infection_cap = 250.0
 removed_fraction_cap = 0.20
 
 final_removed_cap = (
-    removed_fraction_cap * population
+    removed_fraction_cap
+    * population
 )
 
 
@@ -45,11 +52,15 @@ final_removed_cap = (
 
 step_days = 21.0
 horizon_steps = 8
-total_days = step_days * horizon_steps
+
+total_days = (
+    step_days
+    * horizon_steps
+)
 
 
 # --------------------------------------------------
-# Initial information
+# Display the initial setup
 # --------------------------------------------------
 
 print(
@@ -78,19 +89,13 @@ print(
 )
 
 
+# Check that the initial population is correct
 assert (
     initial_susceptible
     + initial_infected
     + initial_removed
     == population
 )
-
-
-initial_state = [
-    initial_susceptible,
-    initial_infected,
-    initial_removed,
-]
 
 
 # --------------------------------------------------
@@ -106,27 +111,29 @@ def sir_derivatives(
     susceptible, infected, removed = state
 
     active_population = (
-        susceptible + infected
+        susceptible
+        + infected
     )
 
-    if active_population <= 0:
-        new_infections = 0.0
-    else:
-        new_infections = (
-            beta
-            * susceptible
-            * infected
-            / active_population
-        )
+    new_infections = (
+        beta
+        * susceptible
+        * infected
+        / active_population
+    )
 
-    susceptible_change = -new_infections
+    susceptible_change = (
+        -new_infections
+    )
 
     infected_change = (
         new_infections
         - gamma * infected
     )
 
-    removed_change = gamma * infected
+    removed_change = (
+        gamma * infected
+    )
 
     return [
         susceptible_change,
@@ -136,7 +143,10 @@ def sir_derivatives(
 
 
 # --------------------------------------------------
-# Reusable schedule simulator
+# Simulate any open/lockdown schedule
+#
+# 0 means open
+# 1 means lockdown
 # --------------------------------------------------
 
 def simulate_schedule(
@@ -162,9 +172,7 @@ def simulate_schedule(
     all_times = []
     all_states = []
 
-    for period_index, action in enumerate(
-        schedule
-    ):
+    for period_index, action in enumerate(schedule):
         if action not in (0, 1):
             raise ValueError(
                 "Every action must be 0 or 1."
@@ -176,7 +184,8 @@ def simulate_schedule(
             beta = beta_open
 
         period_start = (
-            period_index * step_days
+            period_index
+            * step_days
         )
 
         period_end = (
@@ -196,7 +205,10 @@ def simulate_schedule(
                 period_end,
             ),
             y0=current_state,
-            args=(beta, gamma),
+            args=(
+                beta,
+                gamma,
+            ),
             t_eval=period_times,
             rtol=1e-9,
             atol=1e-11,
@@ -217,7 +229,7 @@ def simulate_schedule(
             )
 
         else:
-            # Skip the duplicated switching time.
+            # Skip the duplicated boundary point
             all_times.append(
                 period_solution.t[1:]
             )
@@ -226,8 +238,8 @@ def simulate_schedule(
                 period_solution.y[:, 1:]
             )
 
-        # Pass this period's final state
-        # into the next period.
+        # The final state of this period becomes
+        # the initial state of the next period
         current_state = (
             period_solution.y[:, -1]
         )
@@ -241,11 +253,14 @@ def simulate_schedule(
         axis=1,
     )
 
-    return combined_times, combined_states
+    return (
+        combined_times,
+        combined_states,
+    )
 
 
 # --------------------------------------------------
-# One-period open simulation
+# One open period
 # --------------------------------------------------
 
 open_times, open_states = simulate_schedule(
@@ -257,42 +272,35 @@ open_times, open_states = simulate_schedule(
     gamma=gamma,
 )
 
-open_final_state = open_states[:, -1]
-
-open_final_susceptible = (
-    open_final_state[0]
-)
-
-open_final_infected = (
-    open_final_state[1]
-)
-
-open_final_removed = (
-    open_final_state[2]
-)
-
-open_population_error = np.max(
-    np.abs(
-        np.sum(open_states, axis=0)
-        - population
-    )
+open_final_state = (
+    open_states[:, -1]
 )
 
 print("\nAfter 21 open days:")
 
 print(
     "Susceptible:",
-    open_final_susceptible,
+    open_final_state[0],
 )
 
 print(
     "Infected:",
-    open_final_infected,
+    open_final_state[1],
 )
 
 print(
     "Removed:",
-    open_final_removed,
+    open_final_state[2],
+)
+
+open_population_error = np.max(
+    np.abs(
+        np.sum(
+            open_states,
+            axis=0,
+        )
+        - population
+    )
 )
 
 print(
@@ -304,58 +312,47 @@ assert open_population_error < 1e-6
 
 
 # --------------------------------------------------
-# One-period immediate-lockdown simulation
+# One lockdown period
 # --------------------------------------------------
 
-lockdown_times, lockdown_states = (
-    simulate_schedule(
-        schedule=[1],
-        initial_state=initial_state,
-        step_days=step_days,
-        beta_open=beta_open,
-        beta_lockdown=beta_lockdown,
-        gamma=gamma,
-    )
+lockdown_times, lockdown_states = simulate_schedule(
+    schedule=[1],
+    initial_state=initial_state,
+    step_days=step_days,
+    beta_open=beta_open,
+    beta_lockdown=beta_lockdown,
+    gamma=gamma,
 )
 
 lockdown_final_state = (
     lockdown_states[:, -1]
 )
 
-lockdown_final_susceptible = (
-    lockdown_final_state[0]
-)
-
-lockdown_final_infected = (
-    lockdown_final_state[1]
-)
-
-lockdown_final_removed = (
-    lockdown_final_state[2]
-)
-
-lockdown_population_error = np.max(
-    np.abs(
-        np.sum(lockdown_states, axis=0)
-        - population
-    )
-)
-
 print("\nAfter 21 lockdown days:")
 
 print(
     "Susceptible:",
-    lockdown_final_susceptible,
+    lockdown_final_state[0],
 )
 
 print(
     "Infected:",
-    lockdown_final_infected,
+    lockdown_final_state[1],
 )
 
 print(
     "Removed:",
-    lockdown_final_removed,
+    lockdown_final_state[2],
+)
+
+lockdown_population_error = np.max(
+    np.abs(
+        np.sum(
+            lockdown_states,
+            axis=0,
+        )
+        - population
+    )
 )
 
 print(
@@ -370,11 +367,14 @@ assert lockdown_population_error < 1e-6
 # Two-period schedule: open, then lockdown
 # --------------------------------------------------
 
-schedule = [0, 1]
+two_period_schedule = [
+    0,
+    1,
+]
 
-schedule_times, schedule_states = (
+two_period_times, two_period_states = (
     simulate_schedule(
-        schedule=schedule,
+        schedule=two_period_schedule,
         initial_state=initial_state,
         step_days=step_days,
         beta_open=beta_open,
@@ -383,37 +383,8 @@ schedule_times, schedule_states = (
     )
 )
 
-day_21_index = np.argmin(
-    np.abs(
-        schedule_times - step_days
-    )
-)
-
-state_at_day_21 = (
-    schedule_states[:, day_21_index]
-)
-
-schedule_final_state = (
-    schedule_states[:, -1]
-)
-
-schedule_final_susceptible = (
-    schedule_final_state[0]
-)
-
-schedule_final_infected = (
-    schedule_final_state[1]
-)
-
-schedule_final_removed = (
-    schedule_final_state[2]
-)
-
-schedule_population_error = np.max(
-    np.abs(
-        np.sum(schedule_states, axis=0)
-        - population
-    )
+two_period_final_state = (
+    two_period_states[:, -1]
 )
 
 print(
@@ -423,39 +394,175 @@ print(
 
 print(
     "State at day 21:",
-    state_at_day_21,
+    open_final_state,
 )
 
 print("State at day 42:")
 
 print(
     "Susceptible:",
-    schedule_final_susceptible,
+    two_period_final_state[0],
 )
 
 print(
     "Infected:",
-    schedule_final_infected,
+    two_period_final_state[1],
 )
 
 print(
     "Removed:",
-    schedule_final_removed,
+    two_period_final_state[2],
+)
+
+two_period_population_error = np.max(
+    np.abs(
+        np.sum(
+            two_period_states,
+            axis=0,
+        )
+        - population
+    )
 )
 
 print(
     "Population error:",
-    schedule_population_error,
+    two_period_population_error,
 )
 
-assert schedule_population_error < 1e-6
+assert two_period_population_error < 1e-6
+
+
+# --------------------------------------------------
+# Complete eight-period example schedule
+#
+# This is only an example schedule.
+# We have not optimised or selected it yet.
+# --------------------------------------------------
+
+full_schedule = [
+    0,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    1,
+]
+
+full_times, full_states = simulate_schedule(
+    schedule=full_schedule,
+    initial_state=initial_state,
+    step_days=step_days,
+    beta_open=beta_open,
+    beta_lockdown=beta_lockdown,
+    gamma=gamma,
+)
+
+full_final_state = (
+    full_states[:, -1]
+)
+
+print(
+    "\nComplete eight-period schedule:",
+    full_schedule,
+)
+
+print("State at day 168:")
+
+print(
+    "Susceptible:",
+    full_final_state[0],
+)
+
+print(
+    "Infected:",
+    full_final_state[1],
+)
+
+print(
+    "Removed:",
+    full_final_state[2],
+)
+peak_index = np.argmax(
+    full_states[1]
+)
+
+peak_infected = (
+    full_states[1, peak_index]
+)
+
+peak_time = (
+    full_times[peak_index]
+)
+
+print(
+    "Approximate peak infected:",
+    peak_infected,
+)
+
+print(
+    "Approximate peak day:",
+    peak_time,
+)
+
+infection_constraint_satisfied = (
+    peak_infected
+    <= infection_cap
+)
+
+removed_constraint_satisfied = (
+    full_final_state[2]
+    <= final_removed_cap
+)
+
+schedule_feasible = (
+    infection_constraint_satisfied
+    and removed_constraint_satisfied
+)
+
+print(
+    "Infection constraint satisfied:",
+    infection_constraint_satisfied,
+)
+
+print(
+    "Final removed constraint satisfied:",
+    removed_constraint_satisfied,
+)
+
+print(
+    "Schedule feasible:",
+    schedule_feasible,
+)
+
+full_population_error = np.max(
+    np.abs(
+        np.sum(
+            full_states,
+            axis=0,
+        )
+        - population
+    )
+)
+
+print(
+    "Maximum population error:",
+    full_population_error,
+)
+
+assert full_population_error < 1e-6
+
+
 
 
 # --------------------------------------------------
 # Plot 1: open versus immediate lockdown
 # --------------------------------------------------
 
-plt.figure(figsize=(9, 5))
+plt.figure(
+    figsize=(9, 5)
+)
 
 plt.plot(
     open_times,
@@ -480,16 +587,24 @@ plt.axhline(
     linestyle="--",
 )
 
-plt.xlabel("Time in days")
-plt.ylabel("Number of infected people")
-
-plt.title(
-    "Open versus lockdown: "
-    "first 21 days"
+plt.xlabel(
+    "Time in days"
 )
 
-plt.grid(alpha=0.3)
+plt.ylabel(
+    "Number of infected people"
+)
+
+plt.title(
+    "Open versus lockdown: first 21 days"
+)
+
+plt.grid(
+    alpha=0.3
+)
+
 plt.legend()
+
 plt.tight_layout()
 
 plt.savefig(
@@ -499,14 +614,16 @@ plt.savefig(
 
 
 # --------------------------------------------------
-# Plot 2: schedule [0, 1]
+# Plot 2: open, then lockdown
 # --------------------------------------------------
 
-plt.figure(figsize=(9, 5))
+plt.figure(
+    figsize=(9, 5)
+)
 
 plt.plot(
-    schedule_times,
-    schedule_states[1],
+    two_period_times,
+    two_period_states[1],
     color="purple",
     linewidth=2,
     label="Schedule [0, 1]",
@@ -533,16 +650,25 @@ plt.axvspan(
     alpha=0.1,
 )
 
-plt.xlabel("Time in days")
-plt.ylabel("Number of infected people")
+plt.xlabel(
+    "Time in days"
+)
+
+plt.ylabel(
+    "Number of infected people"
+)
 
 plt.title(
     "Schedule [0, 1]: "
     "open, then lockdown"
 )
 
-plt.grid(alpha=0.3)
+plt.grid(
+    alpha=0.3
+)
+
 plt.legend()
+
 plt.tight_layout()
 
 plt.savefig(
@@ -550,4 +676,110 @@ plt.savefig(
     dpi=200,
 )
 
+# --------------------------------------------------
+# Plot 3: complete eight-period schedule
+# --------------------------------------------------
+
+plt.figure(
+    figsize=(11, 5)
+)
+
+plt.plot(
+    full_times,
+    full_states[1],
+    color="purple",
+    linewidth=2,
+    label="Infected",
+)
+
+plt.axhline(
+    y=infection_cap,
+    color="black",
+    linestyle="--",
+    label="Infection cap",
+)
+
+# Mark the approximate infection peak
+plt.scatter(
+    peak_time,
+    peak_infected,
+    color="red",
+    s=60,
+    zorder=3,
+    label="Approximate peak",
+)
+
+# Shade every lockdown period
+first_lockdown_index = (
+    full_schedule.index(1)
+)
+
+for period_index, action in enumerate(
+    full_schedule
+):
+    period_start = (
+        period_index
+        * step_days
+    )
+
+    period_end = (
+        period_index + 1
+    ) * step_days
+
+    # Add a vertical line at every decision boundary
+    if period_index > 0:
+        plt.axvline(
+            x=period_start,
+            color="grey",
+            linestyle=":",
+            alpha=0.4,
+        )
+
+    # Shade periods where action 1 means lockdown
+    if action == 1:
+        if period_index == first_lockdown_index:
+            lockdown_label = "Lockdown period"
+        else:
+            lockdown_label = None
+
+        plt.axvspan(
+            period_start,
+            period_end,
+            color="blue",
+            alpha=0.1,
+            label=lockdown_label,
+        )
+
+plt.xlabel(
+    "Time in days"
+)
+
+plt.ylabel(
+    "Number of infected people"
+)
+
+plt.title(
+    "Complete eight-period example schedule"
+)
+
+plt.xlim(
+    0,
+    total_days,
+)
+
+plt.grid(
+    alpha=0.3
+)
+
+plt.legend()
+
+plt.tight_layout()
+
+plt.savefig(
+    "full_schedule.png",
+    dpi=200,
+)
+
+
+# Display both figures
 plt.show()
