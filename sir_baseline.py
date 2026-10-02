@@ -1,6 +1,7 @@
 from scipy.integrate import solve_ivp
 import numpy as np
 import matplotlib.pyplot as plt
+from itertools import product
 
 
 # --------------------------------------------------
@@ -140,6 +141,42 @@ def sir_derivatives(
         infected_change,
         removed_change,
     ]
+    
+    
+# --------------------------------------------------
+# Event used to locate an infection peak
+# --------------------------------------------------
+
+def infection_peak_event(
+    time,
+    state,
+    beta,
+    gamma,
+):
+    susceptible, infected, removed = state
+
+    active_population = (
+        susceptible
+        + infected
+    )
+
+    infection_growth_rate = (
+        beta
+        * susceptible
+        / active_population
+        - gamma
+    )
+
+    return infection_growth_rate
+
+
+# Only detect a crossing from positive to negative.
+# That corresponds to infections changing
+# from increasing to decreasing.
+infection_peak_event.direction = -1
+
+# Continue solving after locating the event.
+infection_peak_event.terminal = False
 
 
 # --------------------------------------------------
@@ -257,6 +294,105 @@ def simulate_schedule(
         combined_times,
         combined_states,
     )
+    
+# --------------------------------------------------
+# Locate the continuous-time infection peak
+# --------------------------------------------------
+
+def find_continuous_peak(
+    schedule,
+    initial_state,
+    step_days,
+    beta_open,
+    beta_lockdown,
+    gamma,
+):
+    current_state = np.array(
+        initial_state,
+        dtype=float,
+    )
+
+    # The initial state is also a possible peak.
+    peak_infected = current_state[1]
+    peak_time = 0.0
+
+    for period_index, action in enumerate(
+        schedule
+    ):
+        if action == 1:
+            beta = beta_lockdown
+        else:
+            beta = beta_open
+
+        period_start = (
+            period_index
+            * step_days
+        )
+
+        period_end = (
+            period_index + 1
+        ) * step_days
+
+        period_solution = solve_ivp(
+            fun=sir_derivatives,
+            t_span=(
+                period_start,
+                period_end,
+            ),
+            y0=current_state,
+            args=(
+                beta,
+                gamma,
+            ),
+            events=infection_peak_event,
+            rtol=1e-9,
+            atol=1e-11,
+        )
+
+        if not period_solution.success:
+            raise RuntimeError(
+                period_solution.message
+            )
+
+        # Check the state at the end of the period.
+        period_end_infected = (
+            period_solution.y[1, -1]
+        )
+
+        if period_end_infected > peak_infected:
+            peak_infected = (
+                period_end_infected
+            )
+
+            peak_time = period_end
+
+        # Check any interior peak located
+        # by the event function.
+        for event_time, event_state in zip(
+            period_solution.t_events[0],
+            period_solution.y_events[0],
+        ):
+            event_infected = (
+                event_state[1]
+            )
+
+            if event_infected > peak_infected:
+                peak_infected = (
+                    event_infected
+                )
+
+                peak_time = (
+                    event_time
+                )
+
+        current_state = (
+            period_solution.y[:, -1]
+        )
+
+    return (
+        peak_infected,
+        peak_time,
+    )
 
 
 # --------------------------------------------------
@@ -361,6 +497,167 @@ print(
 )
 
 assert lockdown_population_error < 1e-6
+
+# --------------------------------------------------
+# Generate every possible eight-period schedule
+# --------------------------------------------------
+
+candidate_schedules = list(
+    product(
+        [0, 1],
+        repeat=horizon_steps,
+    )
+)
+
+print(
+    "\nNumber of possible schedules:",
+    len(candidate_schedules),
+)
+
+print(
+    "First five possible schedules:"
+)
+
+for candidate_schedule in candidate_schedules[:5]:
+    print(candidate_schedule)
+# --------------------------------------------------
+# Test every candidate schedule
+# --------------------------------------------------
+
+feasible_results = []
+
+for candidate_schedule in candidate_schedules:
+    candidate_times, candidate_states = (
+        simulate_schedule(
+            schedule=candidate_schedule,
+            initial_state=initial_state,
+            step_days=step_days,
+            beta_open=beta_open,
+            beta_lockdown=beta_lockdown,
+            gamma=gamma,
+        )
+    )
+    
+    candidate_peak, candidate_peak_day = (  
+        find_continuous_peak(
+            schedule=candidate_schedule,
+            initial_state=initial_state,
+            step_days=step_days,
+            beta_open=beta_open,
+            beta_lockdown=beta_lockdown,
+            gamma=gamma,
+        )
+    )
+
+    
+
+    candidate_final_removed = (
+        candidate_states[2, -1]
+    )
+
+    infection_safe = (
+        candidate_peak
+        <= infection_cap
+    )
+
+    removed_safe = (
+        candidate_final_removed
+        <= final_removed_cap
+    )
+
+    if infection_safe and removed_safe:
+        feasible_results.append(
+            {
+                "schedule": candidate_schedule,
+                "lockdowns": sum(
+                    candidate_schedule
+                ),
+                "peak_infected": (
+                    candidate_peak
+                ),
+                "peak_day": (
+                    candidate_peak_day
+                ),
+                "final_removed": (
+                    candidate_final_removed
+                ),
+            }
+        )
+
+
+print(
+    "\nNumber of feasible schedules:",
+    len(feasible_results),
+)
+
+# --------------------------------------------------
+# Find schedules with the fewest lockdown periods
+# --------------------------------------------------
+
+if len(feasible_results) > 0:
+    minimum_lockdowns = min(
+        result["lockdowns"]
+        for result in feasible_results
+    )
+
+    minimum_lockdown_results = [
+        result
+        for result in feasible_results
+        if result["lockdowns"]
+        == minimum_lockdowns
+    ]
+
+    # If several schedules use the same minimum
+    # number of lockdowns, select the one with
+    # the lowest final removed population.
+    best_result = min(
+        minimum_lockdown_results,
+        key=lambda result: (
+            result["final_removed"]
+        ),
+    )
+
+    print(
+        "Minimum number of lockdown periods:",
+        minimum_lockdowns,
+    )
+
+    print(
+        "Number of feasible schedules "
+        "with this minimum:",
+        len(minimum_lockdown_results),
+    )
+
+    print(
+        "Selected baseline schedule:",
+        best_result["schedule"],
+    )
+
+    print(
+        "Continuous-time peak infected:",
+        best_result["peak_infected"],
+    )
+
+    print(
+        "Continuous-time peak day:",
+        best_result["peak_day"],
+    )
+
+    print(
+        "Final removed:",
+        best_result["final_removed"],
+    )
+    
+    
+
+    
+else:
+    print(
+        "No feasible schedule was found."
+    )
+
+
+    
 
 
 # --------------------------------------------------
@@ -505,6 +802,28 @@ print(
     "Approximate peak day:",
     peak_time,
 )
+
+continuous_full_peak, continuous_full_peak_day = (
+    find_continuous_peak(
+        schedule=full_schedule,
+        initial_state=initial_state,
+        step_days=step_days,
+        beta_open=beta_open,
+        beta_lockdown=beta_lockdown,
+        gamma=gamma,
+    )
+)
+
+print(
+    "Continuous-time peak infected:",
+    continuous_full_peak,
+)
+
+print(
+    "Continuous-time peak day:",
+    continuous_full_peak_day,
+)
+
 
 infection_constraint_satisfied = (
     peak_infected
