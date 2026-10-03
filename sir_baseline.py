@@ -2,6 +2,7 @@ from scipy.integrate import solve_ivp
 import numpy as np
 import matplotlib.pyplot as plt
 from itertools import product
+from time import perf_counter
 
 
 # --------------------------------------------------
@@ -523,7 +524,7 @@ for candidate_schedule in candidate_schedules[:5]:
 # --------------------------------------------------
 # Test every candidate schedule
 # --------------------------------------------------
-
+search_start_time = perf_counter()
 feasible_results = []
 
 for candidate_schedule in candidate_schedules:
@@ -585,10 +586,35 @@ for candidate_schedule in candidate_schedules:
         )
 
 
+search_end_time = perf_counter()
+
+search_elapsed_time = (
+    search_end_time
+    - search_start_time
+)
+
+average_time_per_schedule = (
+    search_elapsed_time
+    / len(candidate_schedules)
+)
+
+print(
+    "\nExhaustive search time:",
+    search_elapsed_time,
+    "seconds",
+)
+
+print(
+    "Average time per schedule:",
+    average_time_per_schedule,
+    "seconds",
+)
 print(
     "\nNumber of feasible schedules:",
     len(feasible_results),
 )
+
+
 
 # --------------------------------------------------
 # Find schedules with the fewest lockdown periods
