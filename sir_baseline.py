@@ -584,7 +584,97 @@ if len(feasible_results) > 0:
 else:
     print("No feasible schedule was found.")
 
+# --------------------------------------------------
+# Independently verify the SCIPPlan-produced schedule
+# --------------------------------------------------
 
+scipplan_schedule = (
+    1, 0, 1, 1, 0, 1, 0, 0
+)
+
+(
+    scipplan_times,
+    scipplan_states,
+    scipplan_peak_infected,
+    scipplan_peak_day,
+) = simulate_schedule(
+    schedule=scipplan_schedule,
+    initial_state=initial_state,
+    step_days=step_days,
+    beta_open=beta_open,
+    beta_lockdown=beta_lockdown,
+    gamma=gamma,
+    return_peak=True,
+)
+
+scipplan_final_removed = scipplan_states[2, -1]
+
+scipplan_infection_safe = (
+    scipplan_peak_infected <= infection_cap
+)
+
+scipplan_removed_safe = (
+    scipplan_final_removed <= final_removed_cap
+)
+
+scipplan_feasible = (
+    scipplan_infection_safe
+    and scipplan_removed_safe
+)
+
+scipplan_population_errors = np.abs(
+    np.sum(scipplan_states, axis=0)
+    - population
+)
+
+scipplan_max_population_error = np.max(
+    scipplan_population_errors
+)
+
+print(
+    "\nSCIPPlan schedule:",
+    scipplan_schedule,
+)
+
+print(
+    "Number of lockdown periods:",
+    sum(scipplan_schedule),
+)
+
+print(
+    "Continuous-time peak infected:",
+    scipplan_peak_infected,
+)
+
+print(
+    "Continuous-time peak day:",
+    scipplan_peak_day,
+)
+
+print(
+    "Final removed:",
+    scipplan_final_removed,
+)
+
+print(
+    "Infection constraint satisfied:",
+    scipplan_infection_safe,
+)
+
+print(
+    "Final removed constraint satisfied:",
+    scipplan_removed_safe,
+)
+
+print(
+    "SCIPPlan schedule independently feasible:",
+    scipplan_feasible,
+)
+
+print(
+    "Maximum population error:",
+    scipplan_max_population_error,
+)
 # --------------------------------------------------
 # Plot 1: open versus immediate lockdown
 # --------------------------------------------------
