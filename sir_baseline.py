@@ -897,5 +897,103 @@ if len(feasible_results) > 0:
     plt.savefig("best_baseline_schedule.png", dpi=200)
 
 
+# --------------------------------------------------
+# Plot 5: baseline versus SCIPPlan schedule
+# --------------------------------------------------
+
+if len(feasible_results) > 0:
+    figure, axes = plt.subplots(
+        2,
+        1,
+        figsize=(11, 8),
+        sharex=True,
+    )
+
+    infection_axis = axes[0]
+    removed_axis = axes[1]
+
+    # Compare infected populations.
+    infection_axis.plot(
+        best_times,
+        best_states[1],
+        color="green",
+        linewidth=2,
+        label="Exhaustive-search baseline",
+    )
+
+    infection_axis.plot(
+        scipplan_times,
+        scipplan_states[1],
+        color="purple",
+        linewidth=2,
+        linestyle="--",
+        label="SCIPPlan schedule",
+    )
+
+    infection_axis.axhline(
+        y=infection_cap,
+        color="black",
+        linestyle=":",
+        label="Infection cap",
+    )
+
+    infection_axis.set_ylabel(
+        "Number infected"
+    )
+
+    infection_axis.set_title(
+        "Exhaustive-search baseline versus SCIPPlan"
+    )
+
+    infection_axis.grid(alpha=0.3)
+    infection_axis.legend()
+
+    # Compare removed populations.
+    removed_axis.plot(
+        best_times,
+        best_states[2],
+        color="green",
+        linewidth=2,
+        label="Exhaustive-search baseline",
+    )
+
+    removed_axis.plot(
+        scipplan_times,
+        scipplan_states[2],
+        color="purple",
+        linewidth=2,
+        linestyle="--",
+        label="SCIPPlan schedule",
+    )
+
+    removed_axis.axhline(
+        y=final_removed_cap,
+        color="black",
+        linestyle=":",
+        label="Final removed cap",
+    )
+
+    removed_axis.set_xlabel(
+        "Time in days"
+    )
+
+    removed_axis.set_ylabel(
+        "Number removed"
+    )
+
+    removed_axis.set_xlim(
+        0,
+        total_days,
+    )
+
+    removed_axis.grid(alpha=0.3)
+    removed_axis.legend()
+
+    plt.tight_layout()
+
+    plt.savefig(
+        "baseline_vs_scipplan.png",
+        dpi=200,
+    )
 # Display all figures.
 plt.show()
